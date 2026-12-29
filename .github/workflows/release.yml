@@ -45,13 +45,12 @@ jobs:
             echo "Release ${TAG} already exists; skipping."
             exit 0
           fi
-          prerelease_flag=""
+          flag="--latest"
           case "${TAG}" in
-            v0.*|*-*) prerelease_flag="--prerelease" ;;
+            v0.*|*-*) flag="--prerelease" ;;
           esac
           gh release create "${TAG}" \
             --repo "${GITHUB_REPOSITORY}" \
             --title "${TAG} — Setup Blood Verified" \
             --generate-notes \
-            ${prerelease_flag} \
-            --latest
+            "${flag}"

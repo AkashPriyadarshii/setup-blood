@@ -110,6 +110,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+      issues: write
     steps:
       - name: Checkout main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -120,6 +121,9 @@ jobs:
       - name: Update TESTED_BLOOD_VERSION and README badge
         env:
           NEW_VERSION: ${{ needs.check.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          BLOOD_TAG: ${{ needs.check.outputs.tag }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
           printf '%s\n' "${NEW_VERSION}" > TESTED_BLOOD_VERSION
@@ -127,21 +131,28 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add TESTED_BLOOD_VERSION README.md
-          if [ -z "$(git diff --cached --name-only)" ]; then
+          if [ -n "$(git diff --cached --name-only)" ]; then
+            git commit -m "chore(ci): verify Blood v${NEW_VERSION} across 4 OS runners [skip ci]"
+            for attempt in 1 2 3; do
+              if git push origin HEAD:main; then
+                break
+              fi
+              if [ "${attempt}" -eq 3 ]; then
+                echo "::error::Failed to push version bump after 3 attempts"
+                exit 1
+              fi
+              git pull --rebase origin main || { git rebase --abort || true; exit 1; }
+            done
+          else
             echo "Already at ${NEW_VERSION}."
-            exit 0
           fi
-          git commit -m "chore(ci): verify Blood v${NEW_VERSION} across 4 OS runners"
-          for attempt in 1 2 3; do
-            if git push origin HEAD:main; then
-              break
-            fi
-            if [ "${attempt}" -eq 3 ]; then
-              echo "::error::Failed to push version bump after 3 attempts"
-              exit 1
-            fi
-            git pull --rebase origin main || { git rebase --abort || true; exit 1; }
-          done
+
+          title="Blood ${BLOOD_TAG}: 4-OS install check failed"
+          existing="$(gh issue list --repo "${GITHUB_REPOSITORY}" --state open --search "\"${title}\" in:title" --json number --jq '.[0].number // empty')"
+          if [ -n "${existing}" ]; then
+            gh issue close "${existing}" --repo "${GITHUB_REPOSITORY}" \
+              --comment "Auto-closed: \`${BLOOD_TAG}\` passed 4-OS install check in ${RUN_URL}."
+          fi
 
   alert-failure:
     needs: [check, verify-new-release]
