@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Download (or reuse cached) official Blood release archive, verify it against a freshly
-# fetched SHA256SUMS.txt, and extract a clean toolchain into RUNNER_TEMP.
-# The extracted toolchain is never cached so untrusted code cannot poison future runs.
+# fetched SHA256SUMS.txt (stored outside the cache dir), and extract a clean toolchain into RUNNER_TEMP.
+# The extracted toolchain and checksum file are never cached.
 set -euo pipefail
 
 : "${BLOOD_VERSION:?BLOOD_VERSION is required}"
@@ -9,18 +9,50 @@ set -euo pipefail
 : "${BLOOD_TARGET:?BLOOD_TARGET is required}"
 ext="${BLOOD_ARCHIVE_EXT:-tar.gz}"
 add_to_path="${BLOOD_ADD_TO_PATH:-true}"
+use_cache="${BLOOD_USE_CACHE:-true}"
+
+# Re-validate inputs before constructing paths or running rm -rf (safe for standalone calls).
+if ! printf '%s' "${BLOOD_VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'; then
+  echo "error: invalid BLOOD_VERSION '${BLOOD_VERSION}'" >&2
+  exit 1
+fi
+if [ "${BLOOD_TAG}" != "v${BLOOD_VERSION}" ]; then
+  echo "error: BLOOD_TAG '${BLOOD_TAG}' does not match BLOOD_VERSION '${BLOOD_VERSION}'" >&2
+  exit 1
+fi
+case "${BLOOD_TARGET}" in
+  linux-x86_64|linux-arm64|macos-arm64|windows-x86_64) ;;
+  *) echo "error: unsupported BLOOD_TARGET '${BLOOD_TARGET}'" >&2; exit 1 ;;
+esac
+case "${ext}" in
+  tar.gz|zip) ;;
+  *) echo "error: unsupported BLOOD_ARCHIVE_EXT '${ext}'" >&2; exit 1 ;;
+esac
 
 archive="blood-${BLOOD_VERSION}-${BLOOD_TARGET}.${ext}"
 base="${BLOOD_BASE_URL:-https://github.com/anomalyco/blood/releases/download/${BLOOD_TAG}}"
-cache="${BLOOD_ARCHIVE_CACHE:-${HOME}/.cache/blood-ci/downloads/${BLOOD_TAG}}"
+tmp_work="$(mktemp -d "${RUNNER_TEMP:-/tmp}/blood-dl-XXXXXX")"
+trap 'rm -rf "${tmp_work}"' EXIT
+
+if [ "${use_cache}" = "true" ]; then
+  cache="${BLOOD_ARCHIVE_CACHE:-${HOME}/.cache/blood-ci/downloads/${BLOOD_TAG}}"
+  mkdir -p "${cache}"
+else
+  cache="${tmp_work}"
+fi
+
+checksum_file="${tmp_work}/SHA256SUMS.txt"
 dir="${BLOOD_TOOLCHAIN_DIR:-${RUNNER_TEMP:-/tmp}/blood-toolchain/${BLOOD_VERSION}}"
 
-mkdir -p "${cache}"
-
 download_archive() {
+  local part
+  part="$(mktemp "${cache}/.blood-part-XXXXXX")"
   echo "downloading ${archive}"
-  curl -fsSL --retry 3 --retry-delay 2 -o "${cache}/${archive}.part" "${base}/${archive}"
-  mv "${cache}/${archive}.part" "${cache}/${archive}"
+  if ! curl -fsSL --connect-timeout 15 --max-time 300 --retry 3 --retry-delay 2 -o "${part}" "${base}/${archive}"; then
+    rm -f "${part}"
+    return 1
+  fi
+  mv "${part}" "${cache}/${archive}"
 }
 
 sha256_file() {
@@ -30,7 +62,7 @@ sha256_file() {
   elif command -v shasum >/dev/null 2>&1; then
     shasum -a 256 "${file}" | awk '{print $1}'
   else
-    echo "neither sha256sum nor shasum is available" >&2
+    echo "error: neither sha256sum nor shasum is available" >&2
     return 1
   fi
 }
@@ -39,29 +71,34 @@ if [ ! -f "${cache}/${archive}" ]; then
   download_archive
 fi
 
-# Always fetch SHA256SUMS.txt fresh so a cached archive cannot pair with a stale/poisoned checksum.
-curl -fsSL --retry 3 --retry-delay 2 -o "${cache}/SHA256SUMS.txt" "${base}/SHA256SUMS.txt"
+# Always fetch SHA256SUMS.txt fresh into tmp_work (outside cache dir so actions/cache never stores it).
+curl -fsSL --connect-timeout 15 --max-time 60 --retry 3 --retry-delay 2 -o "${checksum_file}" "${base}/SHA256SUMS.txt"
 
+# Return codes: 0 = verified, 1 = missing entry/tool (fail fast), 2 = checksum mismatch (retry once).
 verify() {
   local expected actual
-  expected="$(grep -E "[[:space:]]+\*?${archive}\$" "${cache}/SHA256SUMS.txt" | awk '{print $1}' | head -n 1 || true)"
+  expected="$(awk -v f="${archive}" '{ sub(/\r$/, ""); if ($2 == f || $2 == "*" f) { print $1; exit } }' "${checksum_file}")"
   if [ -z "${expected}" ]; then
     echo "error: ${archive} not found in SHA256SUMS.txt" >&2
     return 1
   fi
-  actual="$(sha256_file "${cache}/${archive}")"
+  actual="$(sha256_file "${cache}/${archive}")" || return 1
   if [ "${actual}" != "${expected}" ]; then
     echo "checksum mismatch for ${archive}: expected ${expected}, got ${actual}" >&2
-    return 1
+    return 2
   fi
   echo "checksum verified: ${actual}"
 }
 
-if ! verify; then
+verify_rc=0
+verify || verify_rc=$?
+if [ "${verify_rc}" -eq 2 ]; then
   echo "discarding cached archive and re-downloading once"
   rm -f "${cache}/${archive}"
   download_archive
   verify
+elif [ "${verify_rc}" -ne 0 ]; then
+  exit "${verify_rc}"
 fi
 
 rm -rf "${dir}"
@@ -75,13 +112,9 @@ case "${ext}" in
     if command -v unzip >/dev/null 2>&1; then
       unzip -q "${cache}/${archive}" -d "${dir}"
     else
-      echo "unzip is required to extract ${archive}" >&2
+      echo "error: unzip is required to extract ${archive}" >&2
       exit 1
     fi
-    ;;
-  *)
-    echo "unsupported archive extension: ${ext}" >&2
-    exit 1
     ;;
 esac
 
@@ -102,18 +135,28 @@ fi
 "${bin_path}" --version
 echo "toolchain ready at ${dir}"
 
+# Normalize Windows MSYS paths to native Windows paths when writing GITHUB_PATH/GITHUB_ENV/GITHUB_OUTPUT.
+out_dir="${dir}"
+out_bin="${bin_path}"
+out_std="${dir}/std-store"
+if command -v cygpath >/dev/null 2>&1; then
+  out_dir="$(cygpath -w "${dir}")"
+  out_bin="$(cygpath -w "${bin_path}")"
+  out_std="$(cygpath -w "${dir}/std-store")"
+fi
+
 if [ "${add_to_path}" = "true" ] && [ -n "${GITHUB_PATH:-}" ]; then
-  echo "${dir}" >> "${GITHUB_PATH}"
+  echo "${out_dir}" >> "${GITHUB_PATH}"
 fi
 if [ -n "${GITHUB_ENV:-}" ]; then
   {
     echo "BLOOD_TOOLCHAIN=${BLOOD_VERSION}"
-    echo "BLOOD_BIN=${bin_path}"
+    echo "BLOOD_BIN=${out_bin}"
     if [ -d "${dir}/std-store" ]; then
-      echo "BLOOD_STD_STORE=${dir}/std-store"
+      echo "BLOOD_STD_STORE=${out_std}"
     fi
   } >> "${GITHUB_ENV}"
 fi
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
-  echo "bin-path=${bin_path}" >> "${GITHUB_OUTPUT}"
+  echo "bin-path=${out_bin}" >> "${GITHUB_OUTPUT}"
 fi

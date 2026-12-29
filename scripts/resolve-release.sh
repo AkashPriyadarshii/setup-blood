@@ -38,21 +38,38 @@ detect_target() {
   esac
 }
 
+parse_tag_name() {
+  local json="$1"
+  if command -v jq >/dev/null 2>&1; then
+    printf '%s' "${json}" | jq -r '.tag_name // empty'
+  elif command -v python3 >/dev/null 2>&1; then
+    printf '%s' "${json}" | python3 -c 'import json, sys; d = json.load(sys.stdin); print(d.get("tag_name") or "")'
+  else
+    echo "jq or python3 is required to parse GitHub release JSON" >&2
+    return 1
+  fi
+}
+
 resolve_version() {
   local input="$1"
   if [ "${input}" = "latest" ] || [ -z "${input}" ]; then
     local api_url="https://api.github.com/repos/anomalyco/blood/releases/latest"
-    local auth_args=()
-    if [ -n "${GH_TOKEN:-}" ]; then
-      auth_args=(-H "Authorization: Bearer ${GH_TOKEN}")
-    fi
     local response tag
-    response="$(curl -fsSL --retry 3 --retry-delay 2 \
-      -H "Accept: application/vnd.github+json" \
-      -H "User-Agent: setup-blood-action" \
-      "${auth_args[@]}" \
-      "${api_url}")"
-    tag="$(printf '%s' "${response}" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+    # Pass Authorization header via stdin (--config -) so GH_TOKEN never appears in argv / /proc/cmdline.
+    if [ -n "${GH_TOKEN:-}" ]; then
+      response="$(printf 'header = "Authorization: Bearer %s"\n' "${GH_TOKEN}" | \
+        curl -fsSL --connect-timeout 15 --max-time 60 --retry 3 --retry-delay 2 \
+          --config - \
+          -H "Accept: application/vnd.github+json" \
+          -H "User-Agent: setup-blood-action" \
+          "${api_url}")"
+    else
+      response="$(curl -fsSL --connect-timeout 15 --max-time 60 --retry 3 --retry-delay 2 \
+        -H "Accept: application/vnd.github+json" \
+        -H "User-Agent: setup-blood-action" \
+        "${api_url}")"
+    fi
+    tag="$(parse_tag_name "${response}")"
     if [ -z "${tag}" ]; then
       echo "failed to resolve latest Blood release tag from GitHub API" >&2
       return 1
@@ -71,7 +88,7 @@ read -r target ext <<<"$(detect_target)"
 tag="$(resolve_version "${raw_version}")"
 version="${tag#v}"
 
-if ! printf '%s' "${version}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+if ! printf '%s' "${version}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'; then
   echo "invalid Blood version: '${version}' (expected semver like 0.0.26 or latest)" >&2
   exit 1
 fi

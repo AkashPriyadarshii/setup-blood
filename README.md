@@ -38,7 +38,6 @@ jobs:
       - uses: AkashPriyadarshii/setup-blood@v0.1.0
         with:
           version: ${{ matrix.blood }}
-          github-token: ${{ github.token }}
       - run: blood check
 ```
 
@@ -60,7 +59,7 @@ jobs:
 | `version` | Resolved semantic version (e.g. `0.0.26`). |
 | `tag` | Resolved release tag (e.g. `v0.0.26`). |
 | `bin-path` | Full path to the extracted `blood` binary. |
-| `cache-hit` | Whether the release archive hit the cache. |
+| `cache-hit` | Whether the release archive hit the cache (`'true'` or `'false'`). |
 
 Also exports `BLOOD_TOOLCHAIN`, `BLOOD_BIN`, and `BLOOD_STD_STORE` (when present) to `GITHUB_ENV`.
 
@@ -75,8 +74,9 @@ Also exports `BLOOD_TOOLCHAIN`, `BLOOD_BIN`, and `BLOOD_STD_STORE` (when present
 
 ## Security Model
 
-- Only the downloaded release **archive** is cached (`~/.cache/blood-ci/downloads/<tag>`), never the extracted toolchain.
-- `SHA256SUMS.txt` is **always fetched fresh** from GitHub Releases and verified via `sha256sum`/`shasum -a 256`. A poisoned cached archive is discarded and re-downloaded once; a second mismatch fails the job.
+- Only the downloaded release **archive** is cached (`~/.cache/blood-ci/downloads/<tag>`), never the extracted toolchain or `SHA256SUMS.txt`.
+- `SHA256SUMS.txt` is **always fetched fresh** into a temporary directory outside the cache and matched literally (CRLF-safe) via `awk` + `sha256sum`/`shasum -a 256`. A checksum mismatch discards the cached archive and re-downloads once; a missing entry or second mismatch fails fast.
+- Workflow env overrides (`BLOOD_BASE_URL`, `BLOOD_ARCHIVE_CACHE`, `BLOOD_TOOLCHAIN_DIR`, `BLOOD_OVERRIDE_OS`, `BLOOD_OVERRIDE_ARCH`) are explicitly blanked inside `action.yml`.
 - `actions/cache` is pinned to a full 40-hex commit SHA (`v6.1.0`, Node 24-native).
 - Extracts into `$RUNNER_TEMP/blood-toolchain/<version>` so your repository checkout stays clean.
 

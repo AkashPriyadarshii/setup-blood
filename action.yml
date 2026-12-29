@@ -43,8 +43,8 @@ outputs:
     description: Path to the extracted Blood binary.
     value: ${{ steps.install.outputs.bin-path }}
   cache-hit:
-    description: Whether the release archive was restored from cache.
-    value: ${{ steps.cache.outputs.cache-hit }}
+    description: Whether the release archive was restored from cache ('true' or 'false').
+    value: ${{ steps.cache.outputs.cache-hit || 'false' }}
 
 runs:
   using: composite
@@ -53,9 +53,12 @@ runs:
       id: resolve
       shell: bash
       env:
+        ACTION_PATH: ${{ github.action_path }}
         INPUT_VERSION: ${{ inputs.version }}
         GH_TOKEN: ${{ inputs.github-token }}
-      run: bash "${{ github.action_path }}/scripts/resolve-release.sh"
+        BLOOD_OVERRIDE_OS: ''
+        BLOOD_OVERRIDE_ARCH: ''
+      run: bash "${ACTION_PATH}/scripts/resolve-release.sh"
 
     - name: Restore Blood release archive cache
       id: cache
@@ -69,12 +72,17 @@ runs:
       id: install
       shell: bash
       env:
+        ACTION_PATH: ${{ github.action_path }}
         BLOOD_VERSION: ${{ steps.resolve.outputs.version }}
         BLOOD_TAG: ${{ steps.resolve.outputs.tag }}
         BLOOD_TARGET: ${{ steps.resolve.outputs.target }}
         BLOOD_ARCHIVE_EXT: ${{ steps.resolve.outputs.ext }}
         BLOOD_ADD_TO_PATH: ${{ inputs.add-to-path }}
-      run: bash "${{ github.action_path }}/scripts/install-blood.sh"
+        BLOOD_USE_CACHE: ${{ inputs.cache }}
+        BLOOD_BASE_URL: ''
+        BLOOD_ARCHIVE_CACHE: ''
+        BLOOD_TOOLCHAIN_DIR: ''
+      run: bash "${ACTION_PATH}/scripts/install-blood.sh"
 
     - name: Run blood check
       if: inputs.check == 'true'

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Offline smoke tests for resolve-release.sh and install-blood.sh.
-# Exercises target detection, version parsing, SHA-256 verification, and tamper rejection.
+# Offline smoke & regression tests for resolve-release.sh and install-blood.sh.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -11,6 +10,16 @@ assert_contains() {
   local haystack="$1" needle="$2" label="$3"
   if ! printf '%s' "${haystack}" | grep -qF "${needle}"; then
     echo "FAIL [${label}]: expected output to contain '${needle}', got: ${haystack}" >&2
+    exit 1
+  fi
+  echo "PASS [${label}]"
+}
+
+assert_fails() {
+  local label="$1"
+  shift
+  if "$@" >/dev/null 2>&1; then
+    echo "FAIL [${label}]: expected non-zero exit" >&2
     exit 1
   fi
   echo "PASS [${label}]"
@@ -36,15 +45,23 @@ INPUT_VERSION="v0.0.26" BLOOD_OVERRIDE_OS="MINGW64_NT-10.0" BLOOD_OVERRIDE_ARCH=
 assert_contains "$(cat "${out_win}")" "target=windows-x86_64" "windows x86_64 target"
 assert_contains "$(cat "${out_win}")" "ext=zip" "windows zip ext"
 
-# 2. Invalid version rejected
-if INPUT_VERSION="not-a-version" BLOOD_OVERRIDE_OS="Linux" BLOOD_OVERRIDE_ARCH="x86_64" \
-  bash "${ROOT}/scripts/resolve-release.sh" >/dev/null 2>&1; then
-  echo "FAIL [invalid version]: expected non-zero exit" >&2
-  exit 1
-fi
-echo "PASS [invalid version rejected]"
+# 2. Invalid / injected versions rejected
+assert_fails "invalid version" env INPUT_VERSION="not-a-version" BLOOD_OVERRIDE_OS="Linux" BLOOD_OVERRIDE_ARCH="x86_64" bash "${ROOT}/scripts/resolve-release.sh"
+assert_fails "dotdot prerelease" env INPUT_VERSION="0.0.26-.." BLOOD_OVERRIDE_OS="Linux" BLOOD_OVERRIDE_ARCH="x86_64" bash "${ROOT}/scripts/resolve-release.sh"
+assert_fails "standalone install invalid version" env BLOOD_VERSION=".." BLOOD_TAG="v.." BLOOD_TARGET="linux-x86_64" bash "${ROOT}/scripts/install-blood.sh"
 
-# 3. install-blood.sh verifies SHA-256 against a local file:// fixture release
+# 3. Single-line JSON duplicate tag_name parses top-level field (regression for greedy sed bug)
+if command -v jq >/dev/null 2>&1 || command -v python3 >/dev/null 2>&1; then
+  # Extract and run parse_tag_name directly from resolve-release.sh
+  parsed="$(bash -c "source <(sed -n '/^parse_tag_name()/,/^}/p' '${ROOT}/scripts/resolve-release.sh'); parse_tag_name '{\"tag_name\":\"v0.0.26\",\"nested\":{\"tag_name\":\"v9.9.9\"}}'")"
+  if [ "${parsed}" != "v0.0.26" ]; then
+    echo "FAIL [json parse_tag_name]: expected v0.0.26, got ${parsed}" >&2
+    exit 1
+  fi
+  echo "PASS [json parse_tag_name top-level]"
+fi
+
+# 4. Build valid fixture archive
 fixture="${TMP}/release"
 pkg_src="${TMP}/pkg-src"
 cache="${TMP}/cache"
@@ -58,8 +75,9 @@ chmod +x "${pkg_src}/blood"
 archive="blood-0.0.26-linux-x86_64.tar.gz"
 tar -czf "${fixture}/${archive}" -C "${pkg_src}" blood std-store
 sum="$(sha256sum "${fixture}/${archive}" | awk '{print $1}')"
-printf '%s  %s\n' "${sum}" "${archive}" > "${fixture}/SHA256SUMS.txt"
 
+# 5. Literal filename matching + CRLF + decoy wildcard line (regressions for PROBE 1 & 2)
+printf 'deadbeef  blood-0X0Y26-linux-x86_64ZtarWgz\r\n%s  %s\r\n' "${sum}" "${archive}" > "${fixture}/SHA256SUMS.txt"
 gh_out="${TMP}/install-out"
 gh_env="${TMP}/install-env"
 gh_path="${TMP}/install-path"
@@ -72,15 +90,29 @@ assert_contains "$(cat "${gh_out}")" "bin-path=${dest}/blood" "install output bi
 assert_contains "$(cat "${gh_env}")" "BLOOD_TOOLCHAIN=0.0.26" "install env BLOOD_TOOLCHAIN"
 assert_contains "$(cat "${gh_path}")" "${dest}" "install GITHUB_PATH"
 
-# 4. Tampered archive with matching poisoned fixture fails cleanly
-echo "tampered" > "${cache}/${archive}"
-printf '%s  %s\n' "0000000000000000000000000000000000000000000000000000000000000000" "${archive}" > "${fixture}/SHA256SUMS.txt"
-if BLOOD_VERSION="0.0.26" BLOOD_TAG="v0.0.26" BLOOD_TARGET="linux-x86_64" BLOOD_ARCHIVE_EXT="tar.gz" \
-  BLOOD_BASE_URL="file://${fixture}" BLOOD_ARCHIVE_CACHE="${cache}" BLOOD_TOOLCHAIN_DIR="${dest}" \
-  bash "${ROOT}/scripts/install-blood.sh" >/dev/null 2>&1; then
-  echo "FAIL [tamper rejection]: expected non-zero exit on bad SHA-256" >&2
+# 6. SHA256SUMS.txt must NOT be stored inside cache dir
+if [ -e "${cache}/SHA256SUMS.txt" ]; then
+  echo "FAIL [cache isolation]: SHA256SUMS.txt leaked into cache dir" >&2
   exit 1
 fi
-echo "PASS [bad SHA-256 rejected]"
+echo "PASS [SHA256SUMS.txt excluded from cache dir]"
+
+# 7. Missing entry in SHA256SUMS.txt fails fast without deleting cached archive
+printf '%s  other-file.tar.gz\n' "${sum}" > "${fixture}/SHA256SUMS.txt"
+assert_fails "missing checksum entry fails" env BLOOD_VERSION="0.0.26" BLOOD_TAG="v0.0.26" BLOOD_TARGET="linux-x86_64" BLOOD_ARCHIVE_EXT="tar.gz" \
+  BLOOD_BASE_URL="file://${fixture}" BLOOD_ARCHIVE_CACHE="${cache}" BLOOD_TOOLCHAIN_DIR="${dest}" \
+  bash "${ROOT}/scripts/install-blood.sh"
+if [ ! -f "${cache}/${archive}" ]; then
+  echo "FAIL [fail-fast preserves cache]: cached archive was deleted on missing entry" >&2
+  exit 1
+fi
+echo "PASS [fail-fast preserves cache on missing entry]"
+
+# 8. Bad SHA-256 rejected
+echo "tampered" > "${cache}/${archive}"
+printf '%s  %s\n' "0000000000000000000000000000000000000000000000000000000000000000" "${archive}" > "${fixture}/SHA256SUMS.txt"
+assert_fails "bad SHA-256 rejected" env BLOOD_VERSION="0.0.26" BLOOD_TAG="v0.0.26" BLOOD_TARGET="linux-x86_64" BLOOD_ARCHIVE_EXT="tar.gz" \
+  BLOOD_BASE_URL="file://${fixture}" BLOOD_ARCHIVE_CACHE="${cache}" BLOOD_TOOLCHAIN_DIR="${dest}" \
+  bash "${ROOT}/scripts/install-blood.sh"
 
 echo "ALL TESTS PASSED"

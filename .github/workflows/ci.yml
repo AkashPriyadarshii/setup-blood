@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
         version: ['0.0.26']
     steps:
       - name: Checkout
@@ -48,12 +48,17 @@ jobs:
         uses: ./
         with:
           version: ${{ matrix.version }}
-          github-token: ${{ github.token }}
 
       - name: Verify installed toolchain
+        shell: bash
+        env:
+          EXPECTED_VERSION: ${{ matrix.version }}
+          GOT_VERSION: ${{ steps.blood.outputs.version }}
+          GOT_TAG: ${{ steps.blood.outputs.tag }}
+          GOT_BIN: ${{ steps.blood.outputs.bin-path }}
         run: |
           set -euo pipefail
-          test "${{ steps.blood.outputs.version }}" = "${{ matrix.version }}"
-          test "${{ steps.blood.outputs.tag }}" = "v${{ matrix.version }}"
-          test -x "${{ steps.blood.outputs.bin-path }}"
+          test "${GOT_VERSION}" = "${EXPECTED_VERSION}"
+          test "${GOT_TAG}" = "v${EXPECTED_VERSION}"
+          test -e "${GOT_BIN}"
           blood --version
