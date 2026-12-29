@@ -47,7 +47,7 @@ jobs:
           fi
           flag="--latest"
           case "${TAG}" in
-            v0.*|*-*) flag="--prerelease" ;;
+            *-*) flag="--prerelease" ;;
           esac
           gh release create "${TAG}" \
             --repo "${GITHUB_REPOSITORY}" \
