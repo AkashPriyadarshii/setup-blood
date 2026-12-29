@@ -20,12 +20,12 @@ Composite GitHub Action to install the official [Blood programming language](htt
 
 ## Quick Start
 
-Pin to the full commit SHA of `main` until `v0.1.0` is tagged after the 4-OS CI matrix is green:
+Pin to `v0.1.0` (or the full commit SHA of `v0.1.0` for strict immutability):
 
 ```yaml
 steps:
   - uses: actions/checkout@v7
-  - uses: AkashPriyadarshii/setup-blood@main # replace with release SHA or tag once tagged
+  - uses: AkashPriyadarshii/setup-blood@v0.1.0
     with:
       version: '0.0.26' # or 'latest'
       check: 'true'     # optional: runs `blood check`
@@ -51,7 +51,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: AkashPriyadarshii/setup-blood@main
+      - uses: AkashPriyadarshii/setup-blood@v0.1.0
         with:
           version: ${{ matrix.blood }}
       - run: blood check
