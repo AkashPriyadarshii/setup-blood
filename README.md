@@ -4,7 +4,7 @@
 
 Composite GitHub Action to install the official [Blood programming language](https://github.com/anomalyco/blood) toolchain with fresh **SHA-256 verification** and optional archive caching.
 
-[![CI](https://github.com/AkashPriyadarshii/setup-blood/actions/workflows/ci.yml/badge.svg)](https://github.com/AkashPriyadarshii/setup-blood/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Platforms](https://img.shields.io/badge/platforms-linux--x64%20%7C%20linux--arm64%20%7C%20macos--arm64%20%7C%20win--x64-informational.svg)](#supported-platforms)
+[![CI](https://github.com/AkashPriyadarshii/setup-blood/actions/workflows/ci.yml/badge.svg)](https://github.com/AkashPriyadarshii/setup-blood/actions/workflows/ci.yml) [![Blood tested 0.0.26](https://img.shields.io/badge/blood%20tested-0.0.26-brightgreen.svg)](TESTED_BLOOD_VERSION) [![Awesome Blood Verified](https://awesome-blood.pages.dev/badges/AkashPriyadarshii/setup-blood.svg)](https://awesome-blood.pages.dev/projects/AkashPriyadarshii/setup-blood) [![Marketplace](https://img.shields.io/badge/marketplace-Setup%20Blood%20Verified-blue.svg)](https://github.com/marketplace/actions/setup-blood-verified) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [Quick Start](#quick-start) · [Matrix Recipe](#matrix-recipe-answers-4790) · [Security Model](#security-model) · [Awesome Blood · Verified](https://awesome-blood.pages.dev/)
 
@@ -17,6 +17,8 @@ Composite GitHub Action to install the official [Blood programming language](htt
 > Blood is early pre-alpha software with frequent breaking releases and unaudited crypto/TLS. Official `windows-x86_64` archives are marked experimental upstream.
 
 **Who this is for:** Blood package maintainers and tool authors who want reproducible, SHA-256-verified GitHub Actions CI across releases ([`anomalyco/blood#4790`](https://github.com/anomalyco/blood/issues/4790)).
+
+> **Note on the Awesome Blood badge:** `setup-blood` is a Bash/YAML GitHub Action with no `package.blood` manifest, so the `awesome-blood` matrix honestly stamps it `skip` (just like `blood-flake`). Its real 4-OS install status is tracked by the **CI** badge above and [`TESTED_BLOOD_VERSION`](TESTED_BLOOD_VERSION) (currently Blood **`0.0.26`** — note Blood is `0.0.x`, not `0.26`).
 
 ## Quick Start
 
@@ -109,6 +111,13 @@ Only when `version: 'latest'` hits unauthenticated GitHub REST API rate limits. 
 
 **Why does it use `bash` with zero npm dependencies?**
 Fewer supply-chain dependencies, instant startup with no Node install step, and parity across Linux, macOS, and Windows Git Bash runners.
+
+## Automation
+
+- **Auto-track new Blood releases ([`watch-blood.yml`](.github/workflows/watch-blood.yml)):** Runs every 6 hours (`workflow_dispatch` supported). When `anomalyco/blood` publishes a release newer than [`TESTED_BLOOD_VERSION`](TESTED_BLOOD_VERSION), it tests the action across all 4 OS runners (`ubuntu-latest`, `ubuntu-24.04-arm`, `macos-latest`, `windows-latest`), promotes `TESTED_BLOOD_VERSION` + the badge on 4/4 pass, or opens/updates one deduped failure issue on any failure.
+- **Auto-release on tag ([`release.yml`](.github/workflows/release.yml)):** Pushing a `v*.*.*` tag runs offline smoke tests and creates the GitHub Release automatically (`--prerelease` for `v0.*.*`).
+- **Auto-bump pinned actions ([`dependabot.yml`](.github/dependabot.yml)):** Weekly PRs updating SHA-pinned GitHub Actions.
+- **Users get new Blood releases automatically** because `version` defaults to `'latest'`.
 
 ## Local Checks
 

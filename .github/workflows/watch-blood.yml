@@ -1,0 +1,171 @@
+name: Watch Blood releases
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Optional Blood version override (e.g. 0.0.26) to test and promote'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: watch-blood
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+      version: ${{ steps.compare.outputs.version }}
+      tag: ${{ steps.compare.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare latest upstream Blood release
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OVERRIDE_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          current="$(tr -d '[:space:]' < TESTED_BLOOD_VERSION)"
+          if [ -n "${OVERRIDE_VERSION}" ]; then
+            latest="${OVERRIDE_VERSION#v}"
+          else
+            tag="$(printf 'header = "Authorization: Bearer %s"\n' "${GH_TOKEN}" | \
+              curl -fsSL --connect-timeout 15 --max-time 30 --retry 3 --retry-delay 2 \
+                --config - \
+                -H "Accept: application/vnd.github+json" \
+                -H "User-Agent: setup-blood-watch" \
+                "https://api.github.com/repos/anomalyco/blood/releases/latest" | jq -r '.tag_name // empty')"
+            if [ -z "${tag}" ]; then
+              echo "::error::Failed to fetch latest anomalyco/blood release tag"
+              exit 1
+            fi
+            latest="${tag#v}"
+          fi
+          if ! printf '%s' "${latest}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'; then
+            echo "::error::Invalid Blood version: ${latest}"
+            exit 1
+          fi
+          echo "current=${current} latest=${latest}"
+          echo "version=${latest}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${latest}" >> "$GITHUB_OUTPUT"
+          if [ "${latest}" != "${current}" ] || [ -n "${OVERRIDE_VERSION}" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  verify-new-release:
+    needs: check
+    if: needs.check.outputs.changed == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Blood via local action
+        id: blood
+        uses: ./
+        with:
+          version: ${{ needs.check.outputs.version }}
+
+      - name: Verify installed toolchain
+        shell: bash
+        env:
+          EXPECTED_VERSION: ${{ needs.check.outputs.version }}
+          GOT_VERSION: ${{ steps.blood.outputs.version }}
+          GOT_TAG: ${{ steps.blood.outputs.tag }}
+          GOT_BIN: ${{ steps.blood.outputs.bin-path }}
+        run: |
+          set -euo pipefail
+          test "${GOT_VERSION}" = "${EXPECTED_VERSION}"
+          test "${GOT_TAG}" = "v${EXPECTED_VERSION}"
+          test -e "${GOT_BIN}"
+          blood --version
+
+  promote:
+    needs: [check, verify-new-release]
+    if: needs.check.outputs.changed == 'true' && needs.verify-new-release.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: true
+
+      - name: Update TESTED_BLOOD_VERSION and README badge
+        env:
+          NEW_VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "${NEW_VERSION}" > TESTED_BLOOD_VERSION
+          sed -i -E "s|blood%20tested-[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?-brightgreen|blood%20tested-${NEW_VERSION}-brightgreen|g" README.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add TESTED_BLOOD_VERSION README.md
+          if [ -z "$(git diff --cached --name-only)" ]; then
+            echo "Already at ${NEW_VERSION}."
+            exit 0
+          fi
+          git commit -m "chore(ci): verify Blood v${NEW_VERSION} across 4 OS runners"
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then
+              break
+            fi
+            if [ "${attempt}" -eq 3 ]; then
+              echo "::error::Failed to push version bump after 3 attempts"
+              exit 1
+            fi
+            git pull --rebase origin main || { git rebase --abort || true; exit 1; }
+          done
+
+  alert-failure:
+    needs: [check, verify-new-release]
+    if: needs.check.outputs.changed == 'true' && needs.verify-new-release.result == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update failure issue (deduped by Blood tag)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BLOOD_TAG: ${{ needs.check.outputs.tag }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="Blood ${BLOOD_TAG}: 4-OS install check failed"
+          existing="$(gh issue list --repo "${GITHUB_REPOSITORY}" --state open --search "\"${title}\" in:title" --json number --jq '.[0].number // empty')"
+          body="Automated check against \`anomalyco/blood\` \`${BLOOD_TAG}\` failed on one or more runners.
+
+          - Run: ${RUN_URL}
+          - Action: check archive filename, \`SHA256SUMS.txt\` format, or extracted \`bin/\` layout."
+          if [ -n "${existing}" ]; then
+            gh issue comment "${existing}" --repo "${GITHUB_REPOSITORY}" --body "${body}"
+          else
+            gh issue create --repo "${GITHUB_REPOSITORY}" --title "${title}" --body "${body}"
+          fi
