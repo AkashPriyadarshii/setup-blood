@@ -111,8 +111,22 @@ case "${ext}" in
   zip)
     if command -v unzip >/dev/null 2>&1; then
       unzip -q "${cache}/${archive}" -d "${dir}"
+    elif command -v 7z >/dev/null 2>&1; then
+      7z x -y "-o${dir}" "${cache}/${archive}" >/dev/null
+    elif command -v pwsh >/dev/null 2>&1 || command -v powershell >/dev/null 2>&1; then
+      ps_bin="$(command -v pwsh || command -v powershell)"
+      win_zip="${cache}/${archive}"
+      win_dir="${dir}"
+      if command -v cygpath >/dev/null 2>&1; then
+        win_zip="$(cygpath -w "${win_zip}")"
+        win_dir="$(cygpath -w "${win_dir}")"
+      fi
+      BLOOD_ZIP="${win_zip}" BLOOD_DIR="${win_dir}" \
+        "${ps_bin}" -NoProfile -NonInteractive -Command 'Expand-Archive -LiteralPath $env:BLOOD_ZIP -DestinationPath $env:BLOOD_DIR -Force'
+    elif command -v python3 >/dev/null 2>&1; then
+      python3 -m zipfile -e "${cache}/${archive}" "${dir}"
     else
-      echo "error: unzip is required to extract ${archive}" >&2
+      echo "error: unzip, 7z, PowerShell, or python3 is required to extract ${archive}" >&2
       exit 1
     fi
     ;;
