@@ -133,30 +133,45 @@ case "${ext}" in
 esac
 
 if [ -x "${dir}/blood" ]; then
+  bin_dir="${dir}"
   bin_path="${dir}/blood"
+elif [ -x "${dir}/bin/blood" ]; then
+  bin_dir="${dir}/bin"
+  bin_path="${dir}/bin/blood"
 elif [ -f "${dir}/blood.exe" ]; then
+  bin_dir="${dir}"
   bin_path="${dir}/blood.exe"
+elif [ -f "${dir}/bin/blood.exe" ]; then
+  bin_dir="${dir}/bin"
+  bin_path="${dir}/bin/blood.exe"
 else
-  echo "error: blood binary not found at archive root (${dir}):" >&2
+  echo "error: blood binary not found in ${dir} or ${dir}/bin:" >&2
   ls -la "${dir}" >&2
   exit 1
 fi
 
-if [ ! -d "${dir}/std-store" ]; then
-  echo "warning: std-store directory not found at archive root (${dir})" >&2
+std_dir=""
+if [ -d "${dir}/std-store" ]; then
+  std_dir="${dir}/std-store"
+elif [ -d "${dir}/share/std-store" ]; then
+  std_dir="${dir}/share/std-store"
+else
+  echo "warning: std-store directory not found under ${dir}" >&2
 fi
 
 "${bin_path}" --version
-echo "toolchain ready at ${dir}"
+echo "toolchain ready at ${bin_dir}"
 
 # Normalize Windows MSYS paths to native Windows paths when writing GITHUB_PATH/GITHUB_ENV/GITHUB_OUTPUT.
-out_dir="${dir}"
+out_dir="${bin_dir}"
 out_bin="${bin_path}"
-out_std="${dir}/std-store"
+out_std="${std_dir}"
 if command -v cygpath >/dev/null 2>&1; then
-  out_dir="$(cygpath -w "${dir}")"
+  out_dir="$(cygpath -w "${bin_dir}")"
   out_bin="$(cygpath -w "${bin_path}")"
-  out_std="$(cygpath -w "${dir}/std-store")"
+  if [ -n "${std_dir}" ]; then
+    out_std="$(cygpath -w "${std_dir}")"
+  fi
 fi
 
 if [ "${add_to_path}" = "true" ] && [ -n "${GITHUB_PATH:-}" ]; then
@@ -166,7 +181,7 @@ if [ -n "${GITHUB_ENV:-}" ]; then
   {
     echo "BLOOD_TOOLCHAIN=${BLOOD_VERSION}"
     echo "BLOOD_BIN=${out_bin}"
-    if [ -d "${dir}/std-store" ]; then
+    if [ -n "${out_std}" ]; then
       echo "BLOOD_STD_STORE=${out_std}"
     fi
   } >> "${GITHUB_ENV}"

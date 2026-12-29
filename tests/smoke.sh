@@ -115,4 +115,29 @@ assert_fails "bad SHA-256 rejected" env BLOOD_VERSION="0.0.26" BLOOD_TAG="v0.0.2
   BLOOD_BASE_URL="file://${fixture}" BLOOD_ARCHIVE_CACHE="${cache}" BLOOD_TOOLCHAIN_DIR="${dest}" \
   bash "${ROOT}/scripts/install-blood.sh"
 
+# 9. Nested bin/ layout (matches Windows release archive layout)
+win_src="${TMP}/win-src"
+win_dest="${TMP}/win-toolchain"
+mkdir -p "${win_src}/bin" "${win_src}/share/std-store"
+cat > "${win_src}/bin/blood" <<'EOF'
+#!/usr/bin/env bash
+echo "blood 0.0.26 (nested bin fixture)"
+EOF
+chmod +x "${win_src}/bin/blood"
+win_archive="blood-0.0.26-linux-x86_64.tar.gz"
+tar -czf "${fixture}/${win_archive}" -C "${win_src}" bin share
+win_sum="$(sha256sum "${fixture}/${win_archive}" | awk '{print $1}')"
+printf '%s  %s\n' "${win_sum}" "${win_archive}" > "${fixture}/SHA256SUMS.txt"
+rm -f "${cache}/${win_archive}"
+win_out="${TMP}/win-out"
+win_env="${TMP}/win-env"
+win_path="${TMP}/win-path"
+BLOOD_VERSION="0.0.26" BLOOD_TAG="v0.0.26" BLOOD_TARGET="linux-x86_64" BLOOD_ARCHIVE_EXT="tar.gz" \
+  BLOOD_BASE_URL="file://${fixture}" BLOOD_ARCHIVE_CACHE="${cache}" BLOOD_TOOLCHAIN_DIR="${win_dest}" \
+  GITHUB_OUTPUT="${win_out}" GITHUB_ENV="${win_env}" GITHUB_PATH="${win_path}" \
+  bash "${ROOT}/scripts/install-blood.sh" >/dev/null
+assert_contains "$(cat "${win_out}")" "bin-path=${win_dest}/bin/blood" "nested bin/ output bin-path"
+assert_contains "$(cat "${win_path}")" "${win_dest}/bin" "nested bin/ GITHUB_PATH"
+assert_contains "$(cat "${win_env}")" "BLOOD_STD_STORE=${win_dest}/share/std-store" "nested share/std-store env"
+
 echo "ALL TESTS PASSED"
