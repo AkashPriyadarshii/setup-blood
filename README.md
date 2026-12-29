@@ -4,9 +4,9 @@
 
 Composite GitHub Action to install the official [Blood programming language](https://github.com/anomalyco/blood) toolchain with fresh **SHA-256 verification** and optional archive caching.
 
-[![CI](https://github.com/AkashPriyadarshii/setup-blood/actions/workflows/ci.yml/badge.svg)](https://github.com/AkashPriyadarshii/setup-blood/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/AkashPriyadarshii/setup-blood?include_prereleases&style=flat-square)](https://github.com/AkashPriyadarshii/setup-blood/releases) [![Blood tested 0.0.26](https://img.shields.io/badge/blood%20tested-0.0.26-brightgreen.svg)](TESTED_BLOOD_VERSION) [![Awesome Blood Verified](https://awesome-blood.pages.dev/badges/AkashPriyadarshii/setup-blood.svg)](https://awesome-blood.pages.dev/projects/AkashPriyadarshii/setup-blood) [![Marketplace](https://img.shields.io/badge/marketplace-Setup%20Blood%20Verified-blue.svg)](https://github.com/marketplace/actions/setup-blood-verified) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/AkashPriyadarshii/setup-blood/actions/workflows/ci.yml/badge.svg)](https://github.com/AkashPriyadarshii/setup-blood/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/AkashPriyadarshii/setup-blood?include_prereleases&style=flat-square)](https://github.com/AkashPriyadarshii/setup-blood/releases) [![Stars](https://img.shields.io/github/stars/AkashPriyadarshii/setup-blood?style=flat-square&label=stars)](https://github.com/AkashPriyadarshii/setup-blood/stargazers) [![Blood tested 0.0.26](https://img.shields.io/badge/blood%20tested-0.0.26-brightgreen.svg)](TESTED_BLOOD_VERSION) [![Awesome Blood Verified](https://awesome-blood.pages.dev/badges/AkashPriyadarshii/setup-blood.svg)](https://awesome-blood.pages.dev/projects/AkashPriyadarshii/setup-blood) [![Marketplace](https://img.shields.io/badge/marketplace-Setup%20Blood%20Verified-blue.svg)](https://github.com/marketplace/actions/setup-blood-verified) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[Quick Start](#quick-start) · [Matrix Recipe](#matrix-recipe-answers-4790) · [Security Model](#security-model) · [Awesome Blood · Verified](https://awesome-blood.pages.dev/)
+[Quick Start](#quick-start) · [Matrix Recipe](#matrix-recipe-answers-4790) · [Security Model](#security-model) · [Automation](#automation) · [Limits](#limits-and-non-goals) · [Ecosystem](#ecosystem) · [Awesome Blood · Verified](https://awesome-blood.pages.dev/)
 
 </div>
 
@@ -18,7 +18,7 @@ Composite GitHub Action to install the official [Blood programming language](htt
 
 **Who this is for:** Blood package maintainers and tool authors who want reproducible, SHA-256-verified GitHub Actions CI across releases ([`anomalyco/blood#4790`](https://github.com/anomalyco/blood/issues/4790)).
 
-> **Note on the Awesome Blood badge:** `setup-blood` is a Bash/YAML GitHub Action with no `package.blood` manifest, so the `awesome-blood` matrix honestly stamps it `skip` (just like `blood-flake`). Its real 4-OS install status is tracked by the **CI** badge above and [`TESTED_BLOOD_VERSION`](TESTED_BLOOD_VERSION) (currently Blood **`0.0.26`** — note Blood is `0.0.x`, not `0.26`).
+> **Note on the Awesome Blood badge:** `setup-blood` is a Bash/YAML GitHub Action with no `package.blood` manifest, so the `awesome-blood` matrix honestly stamps it `skip` (just like `blood-flake`). Its real 4-OS install status is tracked by the **CI** badge above and [`TESTED_BLOOD_VERSION`](TESTED_BLOOD_VERSION) (currently Blood **`0.0.26`**: note Blood is `0.0.x`, not `0.26`).
 
 ## Quick Start
 
@@ -129,23 +129,40 @@ actionlint .github/workflows/ci.yml
 
 ## Contributing & Governance
 
-- [CONTRIBUTING.md](CONTRIBUTING.md) — local gates, rules, and test expectations
-- [SECURITY.md](SECURITY.md) — supply-chain invariants and private GHSA reporting
-- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — community norms
-- [NOTICE.md](NOTICE.md) — non-affiliation and attribution
-- [CHANGELOG.md](CHANGELOG.md) — release history
+- [CONTRIBUTING.md](CONTRIBUTING.md): local gates, rules, and test expectations
+- [SECURITY.md](SECURITY.md): supply-chain invariants and private GHSA reporting
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): community norms
+- [NOTICE.md](NOTICE.md): non-affiliation and attribution
+- [CHANGELOG.md](CHANGELOG.md): release history
 
-## Related
+## Limits and Non-Goals
 
-- [Awesome Blood · Verified](https://awesome-blood.pages.dev/) — live `blood check` CI compatibility matrix & SVG badges
-- [`AkashPriyadarshii/awesome-blood`](https://github.com/AkashPriyadarshii/awesome-blood) — community compatibility matrix repo
-- [`anomalyco/blood`](https://github.com/anomalyco/blood) — Blood programming language
+- **No compiler caching:** only the signed/checksummed release archive is cached, never extracted binaries.
+- **No `windows-x86_64` stability guarantee:** upstream Blood marks Windows archives experimental.
+- **No automatic dependency fetching:** use `blood pkg fetch` in a subsequent step if your repo has `package.lock`.
+
+## Ecosystem
+
+- [Awesome Blood · Verified](https://awesome-blood.pages.dev/): live `blood check` CI compatibility matrix & SVG badges ([repo](https://github.com/AkashPriyadarshii/awesome-blood))
+- [`blood-croniter`](https://github.com/AkashPriyadarshii/blood-croniter): cron expression engine in Blood (`9.4 KB` WASM, `17.07x` faster than Python `croniter`)
+- [`blood-rrule`](https://github.com/AkashPriyadarshii/blood-rrule): zero-dependency RFC 5545 `RRULE` engine in Blood (`23 KB` WASM)
+- [`blood-jni-android`](https://github.com/AkashPriyadarshii/blood-jni-android): Kotlin/Android JNI bridge (`arm64-v8a`, 16 KB ELF aligned)
+- [`anomalyco/blood`](https://github.com/anomalyco/blood): Blood programming language
+
+## Star History
+
+<a href="https://star-history.com/#AkashPriyadarshii/setup-blood&Date">
+  <img src="https://api.star-history.com/svg?repos=AkashPriyadarshii/setup-blood&type=Date" alt="Star History Chart" width="100%" />
+</a>
 
 ## Maintainer & Support
 
-Maintained by [Akash Priyadarshi](https://akashpriyadarshi.is-a.dev) · [GitHub](https://github.com/AkashPriyadarshii) · [LinkedIn](https://linkedin.com/in/akashpriyadarshii) · [X](https://x.com/AkashPdarshii)
+**Akash Priyadarshi**, Patna, Bihar, India · [Portfolio](https://akashpriyadarshi.is-a.dev) · [GitHub](https://github.com/AkashPriyadarshii) · [LinkedIn](https://linkedin.com/in/akashpriyadarshii) · [X](https://x.com/AkashPdarshii)
 
-Support: [GitHub Sponsors](https://github.com/sponsors/AkashPriyadarshii) · [Buy Me a Coffee](https://buymeacoffee.com/AkashPriyadarshi)
+<p>
+  <a href="https://github.com/sponsors/AkashPriyadarshii"><img alt="GitHub Sponsors" src="https://img.shields.io/badge/GitHub%20Sponsors-ea4aaa?style=flat-square&logo=githubsponsors&logoColor=white" /></a>
+  <a href="https://buymeacoffee.com/AkashPriyadarshi"><img alt="Buy Me a Coffee" src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=flat-square&logo=buy-me-a-coffee&logoColor=black" /></a>
+</p>
 
 ## License
 
