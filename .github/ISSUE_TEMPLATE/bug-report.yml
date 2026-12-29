@@ -1,0 +1,45 @@
+name: Bug report
+description: Report a broken install, checksum mismatch, or platform issue in setup-blood.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue. For security vulnerabilities, please use [GitHub Security Advisories](https://github.com/AkashPriyadarshii/setup-blood/security/advisories/new) instead of a public issue.
+  - type: input
+    id: blood-version
+    attributes:
+      label: Blood version input
+      placeholder: "0.0.26 or latest"
+    validations:
+      required: true
+  - type: dropdown
+    id: runner
+    attributes:
+      label: Runner OS / Architecture
+      options:
+        - ubuntu-latest (linux-x86_64)
+        - ubuntu-24.04-arm (linux-arm64)
+        - macos-latest (macos-arm64)
+        - windows-latest (windows-x86_64)
+        - Self-hosted runner
+    validations:
+      required: true
+  - type: input
+    id: run-url
+    attributes:
+      label: GitHub Actions run URL
+      placeholder: https://github.com/OWNER/REPO/actions/runs/...
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log output (redact any tokens)
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true

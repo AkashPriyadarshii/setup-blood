@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security Vulnerability (Private)
+    url: https://github.com/AkashPriyadarshii/setup-blood/security/advisories/new
+    about: Report checksum, cache, or workflow-injection issues privately.
+  - name: Blood Compatibility Matrix (Awesome Blood)
+    url: https://awesome-blood.pages.dev/
+    about: Live `blood check` verdicts, diagnostics, and embeddable badges.

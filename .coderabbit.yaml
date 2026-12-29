@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+reviews:
+  profile: quiet
+  high_level_summary: false
+  collapse_walkthrough: true
+  poem: false
+  sequence_diagrams: false
+  in_progress_fortune: false
+  auto_review:
+    enabled: true
+    drafts: false
+  finishing_touches:
+    unit_tests:
+      enabled: false
+  path_instructions:
+    - path: 'action.yml'
+      instructions: >-
+        Enforce SHA-pinned actions, explicit blanking of internal env overrides
+        (BLOOD_BASE_URL, BLOOD_ARCHIVE_CACHE, BLOOD_TOOLCHAIN_DIR, BLOOD_OVERRIDE_OS,
+        BLOOD_OVERRIDE_ARCH), and passing inputs/github.action_path via env: instead
+        of interpolating directly into shell run blocks.
+    - path: 'scripts/**'
+      instructions: >-
+        Enforce zero npm/Python runtime dependencies, literal CRLF-safe SHA256SUMS.txt
+        matching, keeping SHA256SUMS.txt outside the cache dir, and passing GH_TOKEN
+        via curl --config - stdin (never argv).
+    - path: '.github/workflows/**'
+      instructions: >-
+        Enforce SHA-pinned actions, least-privilege permissions, fail-fast: false on
+        the OS matrix, and no direct expression interpolation in run blocks.

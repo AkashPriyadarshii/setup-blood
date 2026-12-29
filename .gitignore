@@ -1,0 +1,9 @@
+# local research and scratch output
+/scratch/
+# downloaded test artifacts
+/.cache/
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
