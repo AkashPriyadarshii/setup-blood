@@ -1,6 +1,6 @@
 <div align="center">
 
-# setup-blood
+# setup-blood (`Setup Blood Verified`)
 
 Composite GitHub Action to install the official [Blood programming language](https://github.com/anomalyco/blood) toolchain with fresh **SHA-256 verification** and optional archive caching.
 
@@ -20,12 +20,12 @@ Composite GitHub Action to install the official [Blood programming language](htt
 
 ## Quick Start
 
-Pin to `v0.1.0` (or the full commit SHA of `v0.1.0` for strict immutability):
+Pin to `v0.1.1` (or the full commit SHA of `v0.1.1` for strict immutability):
 
 ```yaml
 steps:
   - uses: actions/checkout@v7
-  - uses: AkashPriyadarshii/setup-blood@v0.1.0
+  - uses: AkashPriyadarshii/setup-blood@v0.1.1
     with:
       version: '0.0.26' # or 'latest'
       check: 'true'     # optional: runs `blood check`
@@ -51,7 +51,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: AkashPriyadarshii/setup-blood@v0.1.0
+      - uses: AkashPriyadarshii/setup-blood@v0.1.1
         with:
           version: ${{ matrix.blood }}
       - run: blood check
