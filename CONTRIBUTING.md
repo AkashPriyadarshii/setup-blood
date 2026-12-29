@@ -16,7 +16,7 @@ actionlint .github/workflows/ci.yml
 
 - Keep scripts pure `bash` with zero npm or Python runtime dependencies (fallback tools such as `jq`/`python3`/`7z`/`pwsh` are used only when available on the runner).
 - Keep every GitHub Action in `action.yml` and `.github/workflows/` pinned to a full 40-hex commit SHA with an exact version comment.
-- Cache only the downloaded release archive — never the extracted toolchain or `SHA256SUMS.txt`.
+- Cache only the downloaded release archive, never the extracted toolchain or `SHA256SUMS.txt`.
 - Pass untrusted inputs and `github.action_path` through `env:`, never interpolated directly into shell command strings.
 - Keep `EOL` as `LF` (`.gitattributes` enforces this for `.sh` and `.yml` files).
 - One logical change per PR. Do not add secrets, tokens, or personal machine paths.

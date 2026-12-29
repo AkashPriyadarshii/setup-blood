@@ -51,6 +51,6 @@ jobs:
           esac
           gh release create "${TAG}" \
             --repo "${GITHUB_REPOSITORY}" \
-            --title "${TAG} — Setup Blood Verified" \
+            --title "${TAG}: Setup Blood Verified" \
             --generate-notes \
             "${flag}"

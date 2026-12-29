@@ -3,7 +3,7 @@
 We keep `setup-blood` factual, welcoming, and focused on reliable Blood CI tooling.
 
 - Be respectful in issues and pull requests.
-- Critique scripts, logs, and workflow behavior — never contributors.
+- Critique scripts, logs, and workflow behavior, never contributors.
 - Do not submit spam, promotional copy, or unverified claims.
 - Do not disclose security vulnerabilities in public issues (use [`SECURITY.md`](SECURITY.md)).
 
