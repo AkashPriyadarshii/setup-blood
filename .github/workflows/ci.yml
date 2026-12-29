@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint-and-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Shell syntax check and offline smoke tests
+        run: |
+          bash -n scripts/resolve-release.sh scripts/install-blood.sh tests/smoke.sh
+          bash tests/smoke.sh
+
+  install-matrix:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        version: ['0.0.26']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Blood via local action
+        id: blood
+        uses: ./
+        with:
+          version: ${{ matrix.version }}
+          github-token: ${{ github.token }}
+
+      - name: Verify installed toolchain
+        run: |
+          set -euo pipefail
+          test "${{ steps.blood.outputs.version }}" = "${{ matrix.version }}"
+          test "${{ steps.blood.outputs.tag }}" = "v${{ matrix.version }}"
+          test -x "${{ steps.blood.outputs.bin-path }}"
+          blood --version

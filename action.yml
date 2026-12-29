@@ -1,0 +1,87 @@
+name: Setup Blood
+description: Install the official Blood programming language toolchain with SHA-256 verification and optional archive caching.
+author: Akash Priyadarshi
+
+branding:
+  icon: terminal
+  color: red
+
+inputs:
+  version:
+    description: Blood release version to install (e.g. "0.0.26", "v0.0.26", or "latest").
+    required: false
+    default: 'latest'
+  cache:
+    description: Cache the downloaded release archive across runs (checksum is always fetched and verified fresh).
+    required: false
+    default: 'true'
+  github-token:
+    description: Optional GitHub token used only when resolving version "latest" to avoid API rate limits.
+    required: false
+    default: ''
+  add-to-path:
+    description: Add the extracted Blood bin directory to GITHUB_PATH.
+    required: false
+    default: 'true'
+  check:
+    description: Run "blood check" in working-directory after installing.
+    required: false
+    default: 'false'
+  working-directory:
+    description: Working directory for the optional "blood check" step.
+    required: false
+    default: '.'
+
+outputs:
+  version:
+    description: Resolved Blood semantic version (e.g. "0.0.26").
+    value: ${{ steps.resolve.outputs.version }}
+  tag:
+    description: Resolved GitHub release tag (e.g. "v0.0.26").
+    value: ${{ steps.resolve.outputs.tag }}
+  bin-path:
+    description: Path to the extracted Blood binary.
+    value: ${{ steps.install.outputs.bin-path }}
+  cache-hit:
+    description: Whether the release archive was restored from cache.
+    value: ${{ steps.cache.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve Blood release version and target
+      id: resolve
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: bash "${{ github.action_path }}/scripts/resolve-release.sh"
+
+    - name: Restore Blood release archive cache
+      id: cache
+      if: inputs.cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/blood-ci/downloads/${{ steps.resolve.outputs.tag }}
+        key: blood-archive-${{ runner.os }}-${{ runner.arch }}-${{ steps.resolve.outputs.tag }}-${{ steps.resolve.outputs.target }}
+
+    - name: Download, verify SHA-256, and install Blood toolchain
+      id: install
+      shell: bash
+      env:
+        BLOOD_VERSION: ${{ steps.resolve.outputs.version }}
+        BLOOD_TAG: ${{ steps.resolve.outputs.tag }}
+        BLOOD_TARGET: ${{ steps.resolve.outputs.target }}
+        BLOOD_ARCHIVE_EXT: ${{ steps.resolve.outputs.ext }}
+        BLOOD_ADD_TO_PATH: ${{ inputs.add-to-path }}
+      run: bash "${{ github.action_path }}/scripts/install-blood.sh"
+
+    - name: Run blood check
+      if: inputs.check == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        BLOOD_BIN: ${{ steps.install.outputs.bin-path }}
+      run: |
+        set -euo pipefail
+        "${BLOOD_BIN}" check
