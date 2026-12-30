@@ -111,11 +111,13 @@ jobs:
     permissions:
       contents: write
       issues: write
+      actions: write
     steps:
       - name: Checkout main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+          fetch-depth: 0
           persist-credentials: true
 
       - name: Update TESTED_BLOOD_VERSION and README badge
@@ -136,10 +138,12 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add TESTED_BLOOD_VERSION README.md
+          promoted="false"
           if [ -n "$(git diff --cached --name-only)" ]; then
             git commit -m "chore(ci): verify Blood v${NEW_VERSION} across 4 OS runners [skip ci]"
             for attempt in 1 2 3; do
               if git push origin HEAD:main; then
+                promoted="true"
                 break
               fi
               if [ "${attempt}" -eq 3 ]; then
@@ -150,6 +154,20 @@ jobs:
             done
           else
             echo "Already at ${NEW_VERSION}."
+          fi
+
+          # Auto-bump patch tag and dispatch release.yml for stable Blood releases
+          # so the GitHub Release is ready for manual Marketplace checkbox publishing.
+          if [ "${promoted}" = "true" ] && printf '%s' "${NEW_VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            latest_tag="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
+            if [ -n "${latest_tag}" ]; then
+              next_tag="$(python3 -c 'import re,sys; m=re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", sys.argv[1]); print(f"v{m.group(1)}.{m.group(2)}.{int(m.group(3))+1}" if m else "")' "${latest_tag}")"
+              if [ -n "${next_tag}" ] && ! git rev-parse "${next_tag}" >/dev/null 2>&1; then
+                git tag -a "${next_tag}" -m "chore(release): ${next_tag} for Blood v${NEW_VERSION}"
+                git push origin "${next_tag}"
+                gh workflow run release.yml --repo "${GITHUB_REPOSITORY}" --raw-field tag="${next_tag}"
+              fi
+            fi
           fi
 
           title="Blood ${BLOOD_TAG}: 4-OS install check failed"
