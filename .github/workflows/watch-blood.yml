@@ -126,8 +126,13 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
+          if ! printf '%s' "${NEW_VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Invalid NEW_VERSION: ${NEW_VERSION}"
+            exit 1
+          fi
           printf '%s\n' "${NEW_VERSION}" > TESTED_BLOOD_VERSION
-          sed -i -E "s|blood%20tested-[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?-brightgreen|blood%20tested-${NEW_VERSION}-brightgreen|g" README.md
+          escaped_ver="$(printf '%s' "${NEW_VERSION}" | sed 's/-/--/g')"
+          sed -i -E "s|blood%20tested-.*-brightgreen|blood%20tested-${escaped_ver}-brightgreen|g" README.md
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add TESTED_BLOOD_VERSION README.md
@@ -148,7 +153,7 @@ jobs:
           fi
 
           title="Blood ${BLOOD_TAG}: 4-OS install check failed"
-          existing="$(gh issue list --repo "${GITHUB_REPOSITORY}" --state open --search "\"${title}\" in:title" --json number --jq '.[0].number // empty')"
+          existing="$(gh issue list --repo "${GITHUB_REPOSITORY}" --state open --limit 100 --json number,title | jq -r --arg t "${title}" 'map(select(.title == $t)) | .[0].number // empty')"
           if [ -n "${existing}" ]; then
             gh issue close "${existing}" --repo "${GITHUB_REPOSITORY}" \
               --comment "Auto-closed: \`${BLOOD_TAG}\` passed 4-OS install check in ${RUN_URL}."
@@ -156,7 +161,7 @@ jobs:
 
   alert-failure:
     needs: [check, verify-new-release]
-    if: needs.check.outputs.changed == 'true' && needs.verify-new-release.result == 'failure'
+    if: always() && (needs.check.result == 'failure' || (needs.check.outputs.changed == 'true' && needs.verify-new-release.result != 'success' && needs.verify-new-release.result != 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -166,14 +171,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BLOOD_TAG: ${{ needs.check.outputs.tag }}
+          CHECK_RESULT: ${{ needs.check.result }}
+          VERIFY_RESULT: ${{ needs.verify-new-release.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          title="Blood ${BLOOD_TAG}: 4-OS install check failed"
-          existing="$(gh issue list --repo "${GITHUB_REPOSITORY}" --state open --search "\"${title}\" in:title" --json number --jq '.[0].number // empty')"
-          body="Automated check against \`anomalyco/blood\` \`${BLOOD_TAG}\` failed on one or more runners.
+          tag_label="${BLOOD_TAG:-check}"
+          title="Blood ${tag_label}: 4-OS install check failed"
+          existing="$(gh issue list --repo "${GITHUB_REPOSITORY}" --state open --limit 100 --json number,title | jq -r --arg t "${title}" 'map(select(.title == $t)) | .[0].number // empty')"
+          body="Automated check against \`anomalyco/blood\` \`${tag_label}\` ended with check=\`${CHECK_RESULT}\`, verify=\`${VERIFY_RESULT}\`.
 
           - Run: ${RUN_URL}
+          - Result: \`${VERIFY_RESULT}\` (if \`cancelled\`, likely a runner queue timeout; re-run workflow)
           - Action: check archive filename, \`SHA256SUMS.txt\` format, or extracted \`bin/\` layout."
           if [ -n "${existing}" ]; then
             gh issue comment "${existing}" --repo "${GITHUB_REPOSITORY}" --body "${body}"
